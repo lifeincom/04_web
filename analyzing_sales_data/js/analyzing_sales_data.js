@@ -719,11 +719,7 @@ const Charts = {
                 borderColor: 'rgba(139, 92, 246, 0.0)',
                 backgroundColor: 'rgba(139, 92, 246, 0.18)',
                 pointRadius: 0,
-<<<<<<< HEAD
                 fill: 3   // 절대 인덱스(신뢰 하한=3번째)로 지정 → '+1' 상대 인덱스는 Chart.js 버그 유발 가능
-=======
-                fill: '+1'
->>>>>>> b5d2bdb1adcc4386de70d70d8c10685497d8a189
             });
             datasets.push({
                 label: '신뢰 하한',
@@ -855,11 +851,7 @@ const Charts = {
             { label: '실측', data: actualSeries, borderColor: '#4f46e5', backgroundColor: 'rgba(79,70,229,0.1)', tension: 0.3, fill: true, pointRadius: 1.5 },
             { label: '회귀 추세', data: trendSeries, borderColor: '#0ea5e9', borderDash: [3, 3], tension: 0.3, fill: false, pointRadius: 0 },
             { label: '예측', data: fcLine, borderColor: '#8b5cf6', borderDash: [6, 4], tension: 0.3, pointRadius: 2, fill: false },
-<<<<<<< HEAD
             { label: '신뢰 상한', data: upper, borderColor: 'rgba(139,92,246,0)', backgroundColor: 'rgba(139,92,246,0.18)', pointRadius: 0, fill: 4 },
-=======
-            { label: '신뢰 상한', data: upper, borderColor: 'rgba(139,92,246,0)', backgroundColor: 'rgba(139,92,246,0.18)', pointRadius: 0, fill: '+1' },
->>>>>>> b5d2bdb1adcc4386de70d70d8c10685497d8a189
             { label: '신뢰 하한', data: lower, borderColor: 'rgba(139,92,246,0)', backgroundColor: 'rgba(139,92,246,0.18)', pointRadius: 0, fill: false }
         ];
         AppState.charts.forecast = new Chart(ctx, Charts.lineConfig(labels, datasets));
@@ -1170,7 +1162,6 @@ const ForecastUI = {
         if (fc.stats.mape != null) {
             Utils.$('fcKpiR2Meta').textContent = `R² / MAPE ${fc.stats.mape.toFixed(1)}%`;
         }
-<<<<<<< HEAD
         // 예측 차트는 페이지가 보일 때만 렌더 (숨겨진 캔버스에 Chart.js 생성 시 스택 오버플로우 발생)
         if (AppState.currentPage === 'forecast') {
             Charts.renderForecast(fc);
@@ -1178,31 +1169,18 @@ const ForecastUI = {
     },
 
     /* 상품별/쇼핑몰별 예측 테이블 + 차트 - 예측 페이지 진입/버튼 클릭 시만 실행 */
-=======
-        Charts.renderForecast(fc);
-    },
-
-    /* 상품별/쇼핑몰별 예측 테이블 - 예측 페이지 진입 시 지연 로딩 */
->>>>>>> b5d2bdb1adcc4386de70d70d8c10685497d8a189
     renderTables() {
         if (!AppState.rawData) return;
         const opts = AppState.forecast;
         const malls = Filter.selectedMalls();
         const data = AppState.rawData.filter(r => malls.length === 0 || malls.includes(r.mall));
-<<<<<<< HEAD
         // 차트 렌더 (이미 페이지가 보이는 상태에서 호출됨)
         if (AppState.forecast.result) Charts.renderForecast(AppState.forecast.result);
-=======
->>>>>>> b5d2bdb1adcc4386de70d70d8c10685497d8a189
         ForecastUI.renderProductTable(Forecast.perProduct(data, opts.horizon, opts.window, 15));
         ForecastUI.renderMallTable(Forecast.perMall(data, opts.horizon, opts.window));
     },
 
-<<<<<<< HEAD
     /* 전체 렌더 (예측 실행 버튼 클릭 시 - 이미 forecast 페이지에 있음) */
-=======
-    /* 전체 렌더 (예측 실행 버튼 클릭 시) */
->>>>>>> b5d2bdb1adcc4386de70d70d8c10685497d8a189
     render() {
         ForecastUI.renderCore();
         ForecastUI.renderTables();
@@ -1475,16 +1453,10 @@ const App = {
                 Charts.renderTopProducts();
 
                 UI.progress('히트맵 렌더링...', 90);
-<<<<<<< HEAD
                 if (AppState.currentPage === 'heatmap')  Heatmap.renderAll();
                 if (AppState.currentPage === 'pivot')    Pivot.renderCurrent();
                 if (AppState.currentPage === 'data')     DataLoader.renderDataPage();
                 if (AppState.currentPage === 'forecast') ForecastUI.renderTables();
-=======
-                if (AppState.currentPage === 'heatmap') Heatmap.renderAll();
-                if (AppState.currentPage === 'pivot')   Pivot.renderCurrent();
-                if (AppState.currentPage === 'data')    DataLoader.renderDataPage();
->>>>>>> b5d2bdb1adcc4386de70d70d8c10685497d8a189
 
                 UI.progress('KPI 갱신...', 95);
                 KPI.render(AppState.forecast.result?.stats?.totalForecast);
