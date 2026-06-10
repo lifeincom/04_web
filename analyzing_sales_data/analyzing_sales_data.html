@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="ko">
+<!--
+======================================================================
+  판매데이터 분석 + 예측 솔루션 v2.0
+
+  [업그레이드 내역 - 2026-05-15]
+  - 다크 사이드바 + 라이트 콘텐츠 대시보드 UX/UI
+  - 판매예측 엔진 추가 (이동평균 + 선형회귀 + 요일 계절성)
+  - KPI 카드 4종 (총매출/일평균/예측총합/성장률)
+  - Chart.js 기반 실측 vs 예측 라인 차트 (신뢰구간 포함)
+  - 요일x상품 히트맵
+  - 상품별/쇼핑몰별 예측 테이블
+  - 코드 모듈화 및 성능 최적화
+
+  [기존 기능 유지]
+  - Excel 파일 업로드 및 자동 컬럼 매핑
+  - 날짜 범위/쇼핑몰 다중 필터
+  - 4가지 피벗 테이블 분석
+  - Excel 내보내기
+======================================================================
+-->
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>판매분석 & 예측 콘솔 v2.0</title>
+
+    <link rel="stylesheet" href="./css/analyzing_sales_data.css">
+
+    <!-- SheetJS: Excel 처리 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Chart.js: 시각화 (4.x) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+</head>
+
+<body>
+    <!-- ================================================
+         앱 셸: 사이드바 + 메인 영역 (2열 그리드)
+    ================================================= -->
+    <div class="app-shell">
+
+        <!-- ============================================
+             사이드바 (다크) - 페이지 네비게이션
+        ============================================= -->
+        <aside class="sidebar">
+            <!-- 브랜드 영역 -->
+            <div class="brand">
+                <div class="brand-icon">📊</div>
+                <div class="brand-text">
+                    <h2>SalesIQ</h2>
+                    <span>v2.0 Console</span>
+                </div>
+            </div>
+
+            <!-- 네비게이션 - 분석 -->
+            <nav class="nav-section">
+                <div class="nav-title">분석</div>
+                <button class="nav-item active" data-page="overview">
+                    <span class="nav-icon">📈</span><span>대시보드</span>
+                </button>
+                <button class="nav-item" data-page="pivot">
+                    <span class="nav-icon">📋</span><span>피벗 분석</span>
+                </button>
+                <button class="nav-item" data-page="heatmap">
+                    <span class="nav-icon">🔥</span><span>판매 히트맵</span>
+                </button>
+            </nav>
+
+            <!-- 네비게이션 - 예측 -->
+            <nav class="nav-section">
+                <div class="nav-title">예측</div>
+                <button class="nav-item" data-page="forecast">
+                    <span class="nav-icon">🔮</span><span>판매 예측</span>
+                </button>
+            </nav>
+
+            <!-- 네비게이션 - 도구 -->
+            <nav class="nav-section">
+                <div class="nav-title">도구</div>
+                <button class="nav-item" data-page="data">
+                    <span class="nav-icon">🗂️</span><span>데이터 관리</span>
+                </button>
+            </nav>
+
+            <!-- 푸터 -->
+            <div class="sidebar-footer">
+                <div class="sidebar-footer-text">
+                    SalesIQ Console<br>
+                    © 2026 — v2.0
+                </div>
+            </div>
+        </aside>
+
+        <!-- ============================================
+             메인 콘텐츠
+        ============================================= -->
+        <main class="main">
+
+            <!-- ====== 탑바 ====== -->
+            <header class="topbar">
+                <div class="topbar-title">
+                    <h1 id="pageTitle">대시보드</h1>
+                    <p id="pageSubtitle">판매 데이터 핵심 지표 한눈에 보기</p>
+                </div>
+                <div class="topbar-actions">
+                    <div id="fileName" class="file-pill dummy">
+                        <span>📄</span><span>더미 데이터 사용 중</span>
+                    </div>
+                    <button class="btn btn-ghost btn-icon-only" id="btnDarkMode" title="다크모드 전환" aria-label="다크모드 전환">🌙</button>
+                    <button class="btn btn-ghost" onclick="document.getElementById('fileInput').click()">
+                        📂 파일 가져오기
+                    </button>
+                    <input type="file" id="fileInput" accept=".xlsx, .xls" hidden>
+                    <button class="btn btn-success" id="btnExport">💾 엑셀 저장</button>
+                </div>
+            </header>
+
+            <!-- ====== 콘텐츠 영역 ====== -->
+            <div class="content">
+
+                <!-- ============================================
+                     공통 필터 카드
+                ============================================= -->
+                <section class="filter-card">
+                    <div class="filter-grid">
+                        <!-- 날짜 범위 -->
+                        <div class="field">
+                            <label class="field-label">📅 검색 기간</label>
+                            <div class="date-range">
+                                <input type="date" id="startDate" class="date-input">
+                                <span class="date-sep">~</span>
+                                <input type="date" id="endDate" class="date-input">
+                            </div>
+                        </div>
+
+                        <!-- 빠른 기간 -->
+                        <div class="field">
+                            <label class="field-label">⚡ 빠른 기간</label>
+                            <div class="period-buttons">
+                                <button class="btn-period" data-days="7">1주</button>
+                                <button class="btn-period" data-days="14">2주</button>
+                                <button class="btn-period active" data-days="30">1개월</button>
+                                <button class="btn-period" data-days="90">3개월</button>
+                                <button class="btn-period" data-days="180">6개월</button>
+                            </div>
+                        </div>
+
+                        <!-- 쇼핑몰 다중 선택 -->
+                        <div class="field">
+                            <label class="field-label">🏪 쇼핑몰 (다중)</label>
+                            <div class="mall-filter-wrap">
+                                <div class="mall-btns">
+                                    <button class="btn-micro" id="btnMallAll">전체 선택</button>
+                                    <button class="btn-micro" id="btnMallNone">전체 해제</button>
+                                </div>
+                                <select id="mallFilter" class="multi-select" multiple></select>
+                                <p class="field-hint">Ctrl+클릭으로 다중 선택</p>
+                            </div>
+                        </div>
+
+                        <!-- 액션 -->
+                        <div class="action-stack">
+                            <button class="btn btn-primary" id="btnAnalyze">▶️ 분석 실행</button>
+                            <button class="btn btn-ghost" id="btnReset">🔄 초기화</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ============================================
+                     PAGE 1: 대시보드 (Overview)
+                ============================================= -->
+                <div id="page-overview" class="page active">
+
+                    <!-- KPI 카드 4종 -->
+                    <div class="kpi-grid">
+                        <div class="kpi indigo">
+                            <div class="kpi-head">
+                                <span class="kpi-label">총 판매수량</span>
+                                <div class="kpi-icon">📦</div>
+                            </div>
+                            <div class="kpi-value" id="kpiTotal">—</div>
+                            <div class="kpi-meta" id="kpiTotalMeta">기간 합계</div>
+                        </div>
+
+                        <div class="kpi sky">
+                            <div class="kpi-head">
+                                <span class="kpi-label">일평균 판매</span>
+                                <div class="kpi-icon">📊</div>
+                            </div>
+                            <div class="kpi-value" id="kpiAvg">—</div>
+                            <div class="kpi-meta" id="kpiAvgMeta">하루 평균</div>
+                        </div>
+
+                        <div class="kpi violet">
+                            <div class="kpi-head">
+                                <span class="kpi-label">향후 예측 합계</span>
+                                <div class="kpi-icon">🔮</div>
+                            </div>
+                            <div class="kpi-value" id="kpiForecast">—</div>
+                            <div class="kpi-meta" id="kpiForecastMeta">14일 예측</div>
+                        </div>
+
+                        <div class="kpi emerald">
+                            <div class="kpi-head">
+                                <span class="kpi-label">성장률</span>
+                                <div class="kpi-icon">📈</div>
+                            </div>
+                            <div class="kpi-value" id="kpiGrowth">—</div>
+                            <div class="kpi-meta" id="kpiGrowthMeta">vs 이전 동기간</div>
+                        </div>
+                    </div>
+
+                    <!-- 추세 + 예측 차트 -->
+                    <div class="card">
+                        <div class="card-head">
+                            <div class="card-title">
+                                📈 일자별 판매 추세
+                                <span class="card-subtitle">실측 + 향후 14일 예측</span>
+                            </div>
+                            <div class="card-actions">
+                                <div class="chart-legend-inline">
+                                    <span class="chip actual">실측</span>
+                                    <span class="chip forecast">예측</span>
+                                    <span class="chip band">신뢰구간</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="chart-wrap tall">
+                                <canvas id="chartTrend"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 쇼핑몰별 점유 + Top 상품 -->
+                    <div class="card-row">
+                        <div class="card">
+                            <div class="card-head">
+                                <div class="card-title">🏪 쇼핑몰 점유율</div>
+                            </div>
+                            <div class="card-body">
+                                <div class="chart-wrap">
+                                    <canvas id="chartMallShare"></canvas>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-head">
+                                <div class="card-title">🏆 Top 상품 (수량 기준)</div>
+                            </div>
+                            <div class="card-body">
+                                <div class="chart-wrap">
+                                    <canvas id="chartTopProducts"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============================================
+                     PAGE 2: 피벗 분석
+                ============================================= -->
+                <div id="page-pivot" class="page">
+                    <div class="card">
+                        <div class="card-head">
+                            <div class="card-title">
+                                📋 피벗 테이블
+                                <span class="card-subtitle">기준을 선택해 데이터를 다각도로 분석</span>
+                            </div>
+                            <div class="card-actions">
+                                <input type="search" id="pivotSearch" class="pivot-search" placeholder="🔍 상품 검색...">
+                                <div class="segmented" id="pivotSegment">
+                                    <button class="active" data-pivot="mall">상품 × 쇼핑몰</button>
+                                    <button data-pivot="product">상품 × 일자</button>
+                                    <button data-pivot="date">일자 × 쇼핑몰</button>
+                                    <button data-pivot="year">년도 × 쇼핑몰</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div id="pivotContainer">
+                                <div class="empty">
+                                    <div class="empty-icon">📋</div>
+                                    <h3>분석을 실행해 주세요</h3>
+                                    <p>위의 [분석 실행] 버튼을 누르면 피벗 테이블이 표시됩니다</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============================================
+                     PAGE 3: 히트맵
+                ============================================= -->
+                <div id="page-heatmap" class="page">
+                    <div class="alert info">
+                        <span class="alert-icon">💡</span>
+                        <div>
+                            <strong>요일 × 상품 히트맵</strong> — 각 셀은 해당 요일에 그 상품이 판매된 평균 수량.
+                            진할수록 판매가 활발한 조합입니다. 마케팅 타이밍과 재고 우선순위 결정에 활용하세요.
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-head">
+                            <div class="card-title">🔥 요일별 상품 판매 강도</div>
+                        </div>
+                        <div class="card-body">
+                            <div class="heatmap-wrap" id="heatmapDayProduct">
+                                <div class="empty">
+                                    <div class="empty-icon">🔥</div>
+                                    <h3>분석 실행 후 표시됩니다</h3>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-head">
+                            <div class="card-title">🌡️ 상품 × 쇼핑몰 판매 강도</div>
+                        </div>
+                        <div class="card-body">
+                            <div class="heatmap-wrap" id="heatmapProductMall"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============================================
+                     PAGE 4: 판매 예측
+                ============================================= -->
+                <div id="page-forecast" class="page">
+                    <!-- 예측 옵션 -->
+                    <section class="filter-card">
+                        <div class="forecast-controls">
+                            <div class="field">
+                                <label class="field-label">⏱️ 예측 기간</label>
+                                <div class="segmented" id="forecastHorizon">
+                                    <button data-h="7">7일</button>
+                                    <button class="active" data-h="14">14일</button>
+                                    <button data-h="30">30일</button>
+                                </div>
+                            </div>
+
+                            <div class="field">
+                                <label class="field-label">🧮 모델</label>
+                                <div class="segmented" id="forecastModel">
+                                    <button class="active" data-m="hybrid">하이브리드 (MA+회귀+계절)</button>
+                                    <button data-m="linear">선형회귀</button>
+                                    <button data-m="ma">이동평균</button>
+                                </div>
+                            </div>
+
+                            <div class="field">
+                                <label class="field-label">📅 학습 기간 (일)</label>
+                                <input type="number" id="forecastWindow" class="input" min="14" max="365" value="60">
+                            </div>
+
+                            <div class="action-stack">
+                                <button class="btn btn-primary" id="btnRunForecast">🔮 예측 실행</button>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 예측 KPI -->
+                    <div class="kpi-grid">
+                        <div class="kpi violet">
+                            <div class="kpi-head">
+                                <span class="kpi-label">예측 합계</span>
+                                <div class="kpi-icon">🔮</div>
+                            </div>
+                            <div class="kpi-value" id="fcKpiTotal">—</div>
+                            <div class="kpi-meta" id="fcKpiTotalMeta">기간 예측 합</div>
+                        </div>
+                        <div class="kpi sky">
+                            <div class="kpi-head">
+                                <span class="kpi-label">예측 일평균</span>
+                                <div class="kpi-icon">📊</div>
+                            </div>
+                            <div class="kpi-value" id="fcKpiAvg">—</div>
+                            <div class="kpi-meta">예측 기간 평균</div>
+                        </div>
+                        <div class="kpi indigo">
+                            <div class="kpi-head">
+                                <span class="kpi-label">추세 기울기</span>
+                                <div class="kpi-icon">📐</div>
+                            </div>
+                            <div class="kpi-value" id="fcKpiSlope">—</div>
+                            <div class="kpi-meta">하루당 변화량</div>
+                        </div>
+                        <div class="kpi emerald">
+                            <div class="kpi-head">
+                                <span class="kpi-label">모델 신뢰도 (R²)</span>
+                                <div class="kpi-icon">🎯</div>
+                            </div>
+                            <div class="kpi-value" id="fcKpiR2">—</div>
+                            <div class="kpi-meta" id="fcKpiR2Meta">선형회귀 적합도</div>
+                        </div>
+                    </div>
+
+                    <!-- 예측 차트 -->
+                    <div class="card">
+                        <div class="card-head">
+                            <div class="card-title">
+                                🔮 실측 vs 예측 라인 차트
+                                <span class="card-subtitle">신뢰구간 포함</span>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="chart-wrap tall">
+                                <canvas id="chartForecast"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 상품별 예측 -->
+                    <div class="card">
+                        <div class="card-head">
+                            <div class="card-title">📦 상품별 예측 (Top 15)</div>
+                            <div class="card-subtitle">최근 N일 추세 기반 예측 합계</div>
+                        </div>
+                        <div class="card-body">
+                            <div id="forecastByProduct" class="table-wrap">
+                                <div class="empty">
+                                    <div class="empty-icon">📦</div>
+                                    <h3>예측을 실행해 주세요</h3>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 쇼핑몰별 예측 -->
+                    <div class="card">
+                        <div class="card-head">
+                            <div class="card-title">🏪 쇼핑몰별 예측</div>
+                        </div>
+                        <div class="card-body">
+                            <div id="forecastByMall" class="table-wrap"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============================================
+                     PAGE 5: 데이터 관리
+                ============================================= -->
+                <div id="page-data" class="page">
+                    <div class="alert info">
+                        <span class="alert-icon">📁</span>
+                        <div>
+                            <strong>NAS451/DB/통합매출데이터.xlsx</strong> 파일 또는 동일 컬럼 구조의 Excel을 업로드하세요.
+                            지원 컬럼명: <code>주문일자/일자</code>, <code>상품코드/상품</code>, <code>쇼핑몰/채널</code>,
+                            <code>수량/판매수량</code> (옵션: <code>컬러</code>, <code>사이즈</code>)
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-head">
+                            <div class="card-title">📊 데이터 요약</div>
+                        </div>
+                        <div class="card-body">
+                            <div id="dataSummary" class="table-wrap">
+                                <div class="empty">
+                                    <div class="empty-icon">🗂️</div>
+                                    <h3>데이터를 불러오면 요약이 표시됩니다</h3>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-head">
+                            <div class="card-title">🔍 컬럼 매핑 결과</div>
+                        </div>
+                        <div class="card-body">
+                            <div id="columnMappingInfo" class="table-wrap"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ====== 상태 라인 ====== -->
+                <div class="status-line status-bar">
+                    <span class="status-dot"></span>
+                    <span id="statusText">준비됨</span>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- ============================================
+         로딩 오버레이
+    ============================================= -->
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="loading-card">
+            <div class="spinner"></div>
+            <div class="loading-text" id="loadingText">처리 중...</div>
+            <div class="loading-subtext" id="loadingSubtext">잠시만 기다려주세요</div>
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================
+         JS 진입점
+    ============================================= -->
+    <script src="./js/analyzing_sales_data.js"></script>
+</body>
+</html>
