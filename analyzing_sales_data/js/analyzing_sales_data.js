@@ -293,7 +293,7 @@ const DataLoader = {
         }).filter(r => r.date && r.sku && r.mall);
     },
 
-    /* 더미 데이터 (90일) - 요일/상품 패턴 + 추세 포함 */
+    /* 더미 데이터 (3년치) - 요일/상품 패턴 + 추세 포함 */
     generateDummy() {
         const skus = ['TPX-001', 'TPX-002', 'TPX-003', 'TPW-010', 'TPW-011', 'TPW-012', 'TPB-020'];
         const malls = ['스마트스토어', '쿠팡', '11번가', '옥션', '지마켓'];
@@ -303,7 +303,8 @@ const DataLoader = {
 
         const end = new Date();
         end.setHours(0, 0, 0, 0);
-        const start = Utils.addDays(end, -120);
+        // 2년 전 1월 1일부터 → 년도 피벗에서 3개 연도 확인 가능
+        const start = new Date(end.getFullYear() - 2, 0, 1);
 
         // 상품별 베이스 강도 (인기도)
         const skuBase = { 'TPX-001': 8, 'TPX-002': 6, 'TPX-003': 5, 'TPW-010': 7, 'TPW-011': 4, 'TPW-012': 3, 'TPB-020': 5 };
@@ -396,14 +397,18 @@ const Filter = {
         const end = new Date();
         end.setHours(0, 0, 0, 0);
         const start = Utils.addDays(end, -days + 1);
-        Utils.$('startDate').valueAsDate = start;
-        Utils.$('endDate').valueAsDate = end;
+        // valueAsDate는 UTC 기준이라 UTC+9 환경에서 어제로 표시되는 문제 → value에 로컬 날짜 문자열 직접 할당
+        Utils.$('startDate').value = Utils.fmtDate(start);
+        Utils.$('endDate').value = Utils.fmtDate(end);
     },
 
     getDateRange() {
-        const s = Utils.$('startDate').valueAsDate;
-        const e = Utils.$('endDate').valueAsDate;
-        if (!s || !e) return { start: null, end: null };
+        const sv = Utils.$('startDate').value;
+        const ev = Utils.$('endDate').value;
+        if (!sv || !ev) return { start: null, end: null };
+        // "YYYY-MM-DD" + "T00:00:00" → 로컬 자정으로 파싱 (UTC 기준 valueAsDate 방지)
+        const s = new Date(sv + 'T00:00:00');
+        const e = new Date(ev + 'T00:00:00');
         return s > e ? { start: e, end: s } : { start: s, end: e };
     },
 
@@ -439,10 +444,10 @@ const Filter = {
     },
 
     reset() {
-        Filter.setDateRange(30);
+        Filter.setDateRange(1);
         const sel = Utils.$('mallFilter');
         Array.from(sel.options).forEach(o => o.selected = true);
-        Utils.$$('.btn-period').forEach(b => b.classList.toggle('active', b.dataset.days === '30'));
+        Utils.$$('.btn-period').forEach(b => b.classList.toggle('active', b.dataset.days === '1'));
         App.runAnalysis();
     }
 };
@@ -454,6 +459,7 @@ const Pivot = {
     keyOf(row, key) {
         if (key === 'date') return Utils.fmtDate(row.date);
         if (key === 'year') return row.date.getFullYear();
+        if (key === 'month') return row.date.getMonth() + 1;
         return row[key];
     },
 
@@ -467,7 +473,13 @@ const Pivot = {
             (pivot[rk] = pivot[rk] || {})[ck] = (pivot[rk][ck] || 0) + r.qty;
             colSet.add(ck);
         }
+        // 컬럼별 합계 선계산
+        const colTotals = {};
+        for (const col of colSet) {
+            colTotals[col] = Object.values(pivot).reduce((s, row) => s + (row[col] || 0), 0);
+        }
         const cols = Array.from(colSet).sort((a, b) => {
+            if (colKey === 'mall') return colTotals[b] - colTotals[a]; // 쇼핑몰 컬럼: 합계 수량 내림차순
             if (typeof a === 'number') return a - b;
             return String(a).localeCompare(String(b));
         });
@@ -495,7 +507,7 @@ const Pivot = {
         return { headers, rows: [totalRow, ...rows], rowKey, colKey };
     },
 
-    rowKeyLabel: { sku: '상품코드', date: '일자', mall: '쇼핑몰', year: '년도' },
+    rowKeyLabel: { sku: '상품코드', date: '일자', mall: '쇼핑몰', year: '년도', month: '월' },
 
     renderInto(container, pivot, searchTerm = '') {
         if (!pivot || !pivot.rows.length) {
@@ -581,14 +593,15 @@ const Pivot = {
     buildAll() {
         const data = AppState.filteredData;
         AppState.pivots = {
-            mall:    Pivot.create(data, 'sku', 'mall'),
-            product: Pivot.create(data, 'sku', 'date'),
-            date:    Pivot.create(data, 'date', 'mall')
+            mall:      Pivot.create(data, 'sku', 'mall'),
+            product:   Pivot.create(data, 'sku', 'date'),
+            date:      Pivot.create(data, 'date', 'mall')
         };
-        // 연도별: 전체 데이터 기준, 쇼핑몰 필터만 적용
+        // 연도별/연도×월: 전체 데이터 기준, 쇼핑몰 필터만 적용
         const malls = Filter.selectedMalls();
         const yearData = AppState.rawData.filter(r => malls.length === 0 || malls.includes(r.mall));
         AppState.pivots.year = Pivot.create(yearData, 'year', 'mall');
+        AppState.pivots.yearMonth = Pivot.create(yearData, 'year', 'month');
     },
 
     renderCurrent(searchTerm = '') {
@@ -1291,7 +1304,8 @@ const Exporter = {
                 { name: '상품x쇼핑몰', data: AppState.pivots.mall },
                 { name: '상품x일자',    data: AppState.pivots.product },
                 { name: '일자x쇼핑몰',  data: AppState.pivots.date },
-                { name: '년도x쇼핑몰',  data: AppState.pivots.year }
+                { name: '년도x쇼핑몰',  data: AppState.pivots.year },
+                { name: '년도x월',      data: AppState.pivots.yearMonth }
             ];
             sheets.forEach(({ name, data }) => {
                 if (!data || !data.rows) return;
@@ -1334,7 +1348,7 @@ const App = {
         Toast.init();
         UI.initNav();
         App.bindEvents();
-        Filter.setDateRange(30);
+        Filter.setDateRange(1);
         // 다크모드 설정 복원
         try {
             if (localStorage.getItem('salesiq-dark') === '1') {

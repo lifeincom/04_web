@@ -137,9 +137,10 @@
                         <div class="field">
                             <label class="field-label">⚡ 빠른 기간</label>
                             <div class="period-buttons">
+                                <button class="btn-period active" data-days="1">오늘</button>
                                 <button class="btn-period" data-days="7">1주</button>
                                 <button class="btn-period" data-days="14">2주</button>
-                                <button class="btn-period active" data-days="30">1개월</button>
+                                <button class="btn-period" data-days="30">1개월</button>
                                 <button class="btn-period" data-days="90">3개월</button>
                                 <button class="btn-period" data-days="180">6개월</button>
                             </div>
@@ -271,10 +272,11 @@
                             <div class="card-actions">
                                 <input type="search" id="pivotSearch" class="pivot-search" placeholder="🔍 상품 검색...">
                                 <div class="segmented" id="pivotSegment">
-                                    <button class="active" data-pivot="mall">상품 × 쇼핑몰</button>
-                                    <button data-pivot="product">상품 × 일자</button>
-                                    <button data-pivot="date">일자 × 쇼핑몰</button>
+                                    <button class="active" data-pivot="yearMonth">년도 × 월</button>
                                     <button data-pivot="year">년도 × 쇼핑몰</button>
+                                    <button data-pivot="date">일자 × 쇼핑몰</button>
+                                    <button data-pivot="product">상품 × 일자</button>
+                                    <button data-pivot="mall">상품 × 쇼핑몰</button>
                                 </div>
                             </div>
                         </div>
