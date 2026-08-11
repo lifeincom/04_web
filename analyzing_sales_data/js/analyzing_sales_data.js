@@ -188,7 +188,7 @@ const UI = {
 
         const titles = {
             overview: ['대시보드', '판매 데이터 핵심 지표 한눈에 보기'],
-            pivot:    ['피벗 분석', '4가지 기준으로 데이터 다각도 분석'],
+            pivot:    ['피벗 분석', '6가지 기준으로 데이터 다각도 분석'],
             heatmap:  ['판매 히트맵', '시간/상품/쇼핑몰 패턴 시각화'],
             forecast: ['판매 예측', 'MA + 선형회귀 + 계절성 기반 예측'],
             data:     ['데이터 관리', '데이터 요약 및 컬럼 매핑 정보']
@@ -453,13 +453,14 @@ const Filter = {
 };
 
 /* ========================================================================
- * 6. Pivot (4종 피벗 + 렌더)
+ * 6. Pivot (6종 피벗 + 렌더)
  * ====================================================================== */
 const Pivot = {
     keyOf(row, key) {
         if (key === 'date') return Utils.fmtDate(row.date);
         if (key === 'year') return row.date.getFullYear();
         if (key === 'month') return row.date.getMonth() + 1;
+        if (key === 'ym') return `${row.date.getFullYear()}-${String(row.date.getMonth() + 1).padStart(2, '0')}`;
         return row[key];
     },
 
@@ -507,7 +508,7 @@ const Pivot = {
         return { headers, rows: [totalRow, ...rows], rowKey, colKey };
     },
 
-    rowKeyLabel: { sku: '상품코드', date: '일자', mall: '쇼핑몰', year: '년도', month: '월' },
+    rowKeyLabel: { sku: '상품코드', date: '일자', mall: '쇼핑몰', year: '년도', month: '월', ym: '년월' },
 
     renderInto(container, pivot, searchTerm = '') {
         if (!pivot || !pivot.rows.length) {
@@ -593,9 +594,10 @@ const Pivot = {
     buildAll() {
         const data = AppState.filteredData;
         AppState.pivots = {
-            mall:      Pivot.create(data, 'sku', 'mall'),
-            product:   Pivot.create(data, 'sku', 'date'),
-            date:      Pivot.create(data, 'date', 'mall')
+            mall:         Pivot.create(data, 'sku', 'mall'),
+            product:      Pivot.create(data, 'sku', 'date'),
+            productMonth: Pivot.create(data, 'sku', 'ym'),
+            date:         Pivot.create(data, 'date', 'mall')
         };
         // 연도별/연도×월: 전체 데이터 기준, 쇼핑몰 필터만 적용
         const malls = Filter.selectedMalls();
@@ -1299,10 +1301,11 @@ const Exporter = {
         try {
             const wb = XLSX.utils.book_new();
 
-            // 4개 피벗 시트
+            // 피벗 시트
             const sheets = [
                 { name: '상품x쇼핑몰', data: AppState.pivots.mall },
                 { name: '상품x일자',    data: AppState.pivots.product },
+                { name: '상품x월',      data: AppState.pivots.productMonth },
                 { name: '일자x쇼핑몰',  data: AppState.pivots.date },
                 { name: '년도x쇼핑몰',  data: AppState.pivots.year },
                 { name: '년도x월',      data: AppState.pivots.yearMonth }
